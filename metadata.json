@@ -1,0 +1,6 @@
+{
+  "name": "Padmawati Jain Saraswati Shishu Mandir (PJSSM)",
+  "description": "Official academic editorial portal for Padmawati Jain Saraswati Shishu Mandir (PJSSM), Noamundi, Jharkhand – 833218. Classes 1–10.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
