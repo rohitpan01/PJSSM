@@ -21,6 +21,7 @@ export function Footer() {
                 <EditableImage
                   asset={config.identity.logo}
                   defaultAsset={DEFAULT_SITE_CONFIG.identity.logo}
+                  uploadFolder="identity"
                   compactControls
                   onUpdate={(nextLogo) =>
                     updateConfig((prev) => ({

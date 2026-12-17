@@ -5,16 +5,14 @@ import {
   Download,
   ExternalLink,
   Info,
-  KeyRound,
   Lock,
   ShieldCheck,
   UserCheck,
   X,
 } from 'lucide-react';
 import { useSite } from '../context/SiteContext';
-import { useBlobUrl } from '../hooks/useMediaUrl';
 import { AttachmentFile } from '../types/site';
-import { formatFileSize, getFileTypeLabel } from '../utils/mediaStore';
+import { formatFileSize, getFileTypeLabel, isSafeMediaUrl } from '../utils/storageHelper';
 
 interface AccessibleModalProps {
   open: boolean;
@@ -94,35 +92,37 @@ interface LoginModalProps {
 }
 
 export function LoginModal({ open, onClose }: LoginModalProps) {
-  const { login } = useSite();
-  const [selectedTab, setSelectedTab] = useState<'admin' | 'member'>('member');
-  const [username, setUsername] = useState('');
+  const { isSupabaseReady, loginAdmin, enterReadOnlyView } = useSite();
+  const [selectedTab, setSelectedTab] = useState<'admin' | 'member'>('admin');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (open) {
       setError('');
-      setUsername('');
+      setEmail('');
       setPassword('');
+      setSubmitting(false);
     }
   }, [open]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleAdminSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = login(username, password);
-    if (res.ok) {
-      onClose();
-    } else {
-      setError(res.error ?? 'Authentication failed.');
-    }
-  };
-
-  const quickFill = (u: string, p: string, tab: 'admin' | 'member') => {
-    setSelectedTab(tab);
-    setUsername(u);
-    setPassword(p);
+    if (!isSupabaseReady) return;
+    setSubmitting(true);
     setError('');
+    try {
+      const res = await loginAdmin(email, password);
+      if (res.ok) {
+        onClose();
+      } else {
+        setError(res.error ?? 'Authentication failed.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -130,11 +130,26 @@ export function LoginModal({ open, onClose }: LoginModalProps) {
       open={open}
       onClose={onClose}
       title="PJSSM Portal Sign In"
-      subtitle="Select your portal role to continue"
+      subtitle="Admin Sign In or Read-Only Parent / Student View"
       maxWidthClass="max-w-md"
     >
       <div className="space-y-5">
         <div className="grid grid-cols-2 gap-1 p-1 bg-stone-100 rounded-lg border border-stone-200">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedTab('admin');
+              setError('');
+            }}
+            className={`flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+              selectedTab === 'admin'
+                ? 'bg-white text-stone-900 shadow-sm'
+                : 'text-stone-600 hover:text-stone-900'
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            Admin Sign In
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -150,252 +165,123 @@ export function LoginModal({ open, onClose }: LoginModalProps) {
             <UserCheck className="w-3.5 h-3.5" />
             Parent / Student
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedTab('admin');
-              setError('');
-            }}
-            className={`flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-              selectedTab === 'admin'
-                ? 'bg-white text-stone-900 shadow-sm'
-                : 'text-stone-600 hover:text-stone-900'
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            Administrator
-          </button>
         </div>
 
-        <p className="text-xs text-stone-600 leading-relaxed">
-          {selectedTab === 'admin'
-            ? 'System Administrators unlock full inline editing, photo uploads, PDF attachments, theme customization, and backup tools.'
-            : 'Parent and Student accounts provide clean read-only access to school notices, Scholar’s Voice, events, and downloadable circulars.'}
-        </p>
+        {selectedTab === 'admin' ? (
+          <div className="space-y-4">
+            {!isSupabaseReady && (
+              <div className="flex items-start gap-2.5 p-3 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg">
+                <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                <div>
+                  <p className="font-semibold">Supabase not configured</p>
+                  <p className="text-amber-800 mt-0.5">
+                    Displaying default PJSSM sample data in read-only mode. Add{' '}
+                    <span className="font-mono-tabular">VITE_SUPABASE_URL</span> and{' '}
+                    <span className="font-mono-tabular">VITE_SUPABASE_ANON_KEY</span> to enable live
+                    Admin sign-in.
+                  </p>
+                </div>
+              </div>
+            )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="login-username" className="block text-xs font-medium text-stone-700 mb-1.5">
-              Username
-            </label>
-            <input
-              id="login-username"
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder={selectedTab === 'admin' ? 'admin' : 'parent or student'}
-              required
-              autoComplete="username"
-              className="w-full px-3.5 py-2.5 text-sm bg-white border border-stone-300 rounded-lg text-stone-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
-            />
+            <p className="text-xs text-stone-600 leading-relaxed">
+              Sign in with an authorized administrator email and password managed in Supabase Auth.
+            </p>
+
+            <form onSubmit={handleAdminSubmit} className="space-y-4">
+              <div>
+                <label
+                  htmlFor="login-email"
+                  className="block text-xs font-medium text-stone-700 mb-1.5"
+                >
+                  Admin Email
+                </label>
+                <input
+                  id="login-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="principal@pjssmnoamundi.edu.in"
+                  required
+                  disabled={!isSupabaseReady || submitting}
+                  autoComplete="email"
+                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-stone-300 rounded-lg text-stone-900 disabled:bg-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="login-password"
+                  className="block text-xs font-medium text-stone-700 mb-1.5"
+                >
+                  Password
+                </label>
+                <input
+                  id="login-password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter admin password"
+                  required
+                  disabled={!isSupabaseReady || submitting}
+                  autoComplete="current-password"
+                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-stone-300 rounded-lg text-stone-900 disabled:bg-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+
+              {error && (
+                <div className="flex items-start gap-2 p-3 text-xs text-red-800 bg-red-50 border border-red-200 rounded-lg">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={!isSupabaseReady || submitting}
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 text-sm font-semibold text-white rounded-lg transition-opacity hover:opacity-95 disabled:opacity-50 cursor-pointer"
+                style={{ backgroundColor: 'var(--pjssm-primary)' }}
+              >
+                <Lock className="w-4 h-4" />
+                {submitting ? 'Signing In...' : 'Admin Sign In'}
+              </button>
+            </form>
           </div>
-
-          <div>
-            <label htmlFor="login-password" className="block text-xs font-medium text-stone-700 mb-1.5">
-              Password
-            </label>
-            <input
-              id="login-password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter password"
-              required
-              autoComplete="current-password"
-              className="w-full px-3.5 py-2.5 text-sm bg-white border border-stone-300 rounded-lg text-stone-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
-            />
-          </div>
-
-          {error && (
-            <div className="flex items-start gap-2 p-3 text-xs text-red-800 bg-red-50 border border-red-200 rounded-lg">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{error}</span>
+        ) : (
+          <div className="space-y-4">
+            <p className="text-xs text-stone-600 leading-relaxed">
+              Parent and Student views are strictly read-only. You can browse school notices,
+              Scholar&apos;s Voice, events, view or download attached PDFs, and freely select or
+              copy text.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  enterReadOnlyView('parent');
+                  onClose();
+                }}
+                className="flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-semibold text-white rounded-lg transition-opacity hover:opacity-95 cursor-pointer"
+                style={{ backgroundColor: 'var(--pjssm-primary)' }}
+              >
+                <UserCheck className="w-4 h-4" />
+                Parent View (Read-Only)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  enterReadOnlyView('student');
+                  onClose();
+                }}
+                className="flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-semibold text-stone-900 bg-white border border-stone-300 hover:bg-stone-50 rounded-lg transition-colors cursor-pointer"
+              >
+                <UserCheck className="w-4 h-4" />
+                Student View (Read-Only)
+              </button>
             </div>
-          )}
-
-          <button
-            type="submit"
-            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 text-sm font-semibold text-white rounded-lg transition-opacity hover:opacity-95 cursor-pointer"
-            style={{ backgroundColor: 'var(--pjssm-primary)' }}
-          >
-            <Lock className="w-4 h-4" />
-            Sign In to Portal
-          </button>
-        </form>
-
-        <div className="pt-4 border-t border-stone-200 space-y-2">
-          <p className="text-[11px] font-medium text-stone-500 uppercase tracking-wider">
-            Portal Credentials Reference
-          </p>
-          <div className="flex flex-wrap gap-2 text-xs">
-            <button
-              type="button"
-              onClick={() => quickFill('parent', 'pjssm', 'member')}
-              className="px-2.5 py-1.5 bg-white border border-stone-200 hover:border-amber-400 rounded-md text-stone-700 cursor-pointer"
-            >
-              Parent: <span className="font-mono-tabular">parent / pjssm</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => quickFill('student', 'pjssm', 'member')}
-              className="px-2.5 py-1.5 bg-white border border-stone-200 hover:border-amber-400 rounded-md text-stone-700 cursor-pointer"
-            >
-              Student: <span className="font-mono-tabular">student / pjssm</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </AccessibleModal>
-  );
-}
-
-interface AdminCredentialsModalProps {
-  open: boolean;
-  onClose: () => void;
-}
-
-export function AdminCredentialsModal({ open, onClose }: AdminCredentialsModalProps) {
-  const { adminUsername, updateAdminCredentials } = useSite();
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [nextUsername, setNextUsername] = useState(adminUsername);
-  const [nextPassword, setNextPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (open) {
-      setCurrentPassword('');
-      setNextUsername(adminUsername);
-      setNextPassword('');
-      setConfirmPassword('');
-      setError('');
-    }
-  }, [open, adminUsername]);
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (nextPassword.trim() !== confirmPassword.trim()) {
-      setError('New password and confirmation do not match.');
-      return;
-    }
-    const res = updateAdminCredentials(currentPassword, nextUsername, nextPassword);
-    if (res.ok) {
-      onClose();
-    } else {
-      setError(res.error ?? 'Could not update credentials.');
-    }
-  };
-
-  return (
-    <AccessibleModal
-      open={open}
-      onClose={onClose}
-      title="Change Admin Login Info"
-      subtitle="Update the System Administrator username and password"
-      maxWidthClass="max-w-md"
-    >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label
-            htmlFor="admin-current-password"
-            className="block text-xs font-medium text-stone-700 mb-1.5"
-          >
-            Current Password
-          </label>
-          <input
-            id="admin-current-password"
-            type="password"
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            placeholder="Enter current admin password"
-            required
-            autoComplete="current-password"
-            className="w-full px-3.5 py-2.5 text-sm bg-white border border-stone-300 rounded-lg text-stone-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor="admin-new-username"
-            className="block text-xs font-medium text-stone-700 mb-1.5"
-          >
-            New Admin Username
-          </label>
-          <input
-            id="admin-new-username"
-            type="text"
-            value={nextUsername}
-            onChange={(e) => setNextUsername(e.target.value)}
-            placeholder="Enter new username"
-            required
-            autoComplete="username"
-            className="w-full px-3.5 py-2.5 text-sm bg-white border border-stone-300 rounded-lg text-stone-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor="admin-new-password"
-            className="block text-xs font-medium text-stone-700 mb-1.5"
-          >
-            New Password
-          </label>
-          <input
-            id="admin-new-password"
-            type="password"
-            value={nextPassword}
-            onChange={(e) => setNextPassword(e.target.value)}
-            placeholder="Minimum 4 characters"
-            required
-            autoComplete="new-password"
-            className="w-full px-3.5 py-2.5 text-sm bg-white border border-stone-300 rounded-lg text-stone-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor="admin-confirm-password"
-            className="block text-xs font-medium text-stone-700 mb-1.5"
-          >
-            Confirm New Password
-          </label>
-          <input
-            id="admin-confirm-password"
-            type="password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            placeholder="Re-enter new password"
-            required
-            autoComplete="new-password"
-            className="w-full px-3.5 py-2.5 text-sm bg-white border border-stone-300 rounded-lg text-stone-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
-          />
-        </div>
-
-        {error && (
-          <div className="flex items-start gap-2 p-3 text-xs text-red-800 bg-red-50 border border-red-200 rounded-lg">
-            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{error}</span>
           </div>
         )}
-
-        <div className="flex items-center justify-end gap-2.5 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 text-xs font-medium text-stone-700 bg-white border border-stone-300 hover:bg-stone-50 rounded-lg cursor-pointer"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white rounded-lg transition-opacity hover:opacity-95 cursor-pointer"
-            style={{ backgroundColor: 'var(--pjssm-primary)' }}
-          >
-            <KeyRound className="w-3.5 h-3.5" />
-            Save New Login
-          </button>
-        </div>
-      </form>
+      </div>
     </AccessibleModal>
   );
 }
@@ -407,10 +293,10 @@ interface DocumentPreviewModalProps {
 
 export function DocumentPreviewModal({ file, onClose }: DocumentPreviewModalProps) {
   const { downloadAttachment } = useSite();
-  const { url, loading } = useBlobUrl(file?.blobKey);
 
   if (!file) return null;
 
+  const safeUrl = isSafeMediaUrl(file.url) ? file.url : null;
   const lower = file.name.toLowerCase();
   const isPdf = file.mimeType.includes('pdf') || lower.endsWith('.pdf');
   const isImage =
@@ -430,9 +316,9 @@ export function DocumentPreviewModal({ file, onClose }: DocumentPreviewModalProp
     >
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {url && (
+          {safeUrl && (
             <a
-              href={url}
+              href={safeUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-stone-800 bg-white border border-stone-300 hover:bg-stone-50 rounded-md transition-colors"
@@ -453,28 +339,26 @@ export function DocumentPreviewModal({ file, onClose }: DocumentPreviewModalProp
         </div>
 
         <div className="border border-stone-200 rounded-lg bg-white overflow-hidden min-h-[420px] flex items-center justify-center">
-          {loading ? (
-            <p className="text-sm text-stone-500">Loading document preview...</p>
-          ) : !url ? (
+          {!safeUrl ? (
             <p className="text-sm text-stone-500 p-8 text-center">
               Preview unavailable. Use Download File to save a copy locally.
             </p>
           ) : isPdf ? (
             <iframe
-              src={url}
+              src={safeUrl}
               title={file.name}
               className="w-full h-[65vh] border-0"
             />
           ) : isImage ? (
             <img
-              src={url}
+              src={safeUrl}
               alt={file.name}
               referrerPolicy="no-referrer"
               className="max-h-[65vh] w-auto object-contain p-4"
             />
           ) : (
             <iframe
-              src={url}
+              src={safeUrl}
               title={file.name}
               className="w-full h-[55vh] border-0 bg-white"
             />

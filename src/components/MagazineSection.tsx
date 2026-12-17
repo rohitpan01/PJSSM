@@ -34,6 +34,7 @@ export function MagazineSection({ onPreviewFile }: MagazineSectionProps) {
               <EditableImage
                 asset={magazine.coverImage}
                 defaultAsset={DEFAULT_SITE_CONFIG.magazine.coverImage}
+                uploadFolder="magazine"
                 showCaption
                 onUpdate={(nextImg) =>
                   updateConfig((prev) => ({
@@ -133,6 +134,7 @@ export function MagazineSection({ onPreviewFile }: MagazineSectionProps) {
                 attachments={magazine.attachments}
                 onPreview={onPreviewFile}
                 allowInlineUpload
+                uploadFolder="magazine"
                 onAddFiles={(added) =>
                   updateConfig((prev) => ({
                     ...prev,

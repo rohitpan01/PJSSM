@@ -3,7 +3,6 @@ import {
   Download,
   Eye,
   EyeOff,
-  KeyRound,
   LogOut,
   Pencil,
   RotateCcw,
@@ -11,11 +10,12 @@ import {
   Upload,
 } from 'lucide-react';
 import { useSite } from '../context/SiteContext';
-import { AdminCredentialsModal, ConfirmModal } from './Modals';
+import { ConfirmModal } from './Modals';
 
 export function AdminBar() {
   const {
     isAdmin,
+    adminEmail,
     editMode,
     previewAsVisitor,
     showAdminChrome,
@@ -30,7 +30,6 @@ export function AdminBar() {
 
   const importInputRef = useRef<HTMLInputElement>(null);
   const [confirmReset, setConfirmReset] = useState(false);
-  const [credentialsOpen, setCredentialsOpen] = useState(false);
 
   if (!isAdmin) return null;
 
@@ -66,9 +65,9 @@ export function AdminBar() {
         style={{ backgroundColor: 'var(--pjssm-primary)' }}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <span className="text-xs font-semibold tracking-wide text-amber-300 whitespace-nowrap">
-              Admin Controls
+              Admin Controls{adminEmail ? ` · ${adminEmail}` : ''}
             </span>
             <span className="hidden sm:inline text-xs text-white/60">|</span>
             <button
@@ -95,16 +94,6 @@ export function AdminBar() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setCredentialsOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium bg-white/10 hover:bg-white/20 text-white rounded-md transition-colors cursor-pointer whitespace-nowrap"
-              title="Change Admin Username & Password"
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-              Change Login
-            </button>
-
             <button
               type="button"
               onClick={() => setPreviewAsVisitor(true)}
@@ -153,7 +142,7 @@ export function AdminBar() {
 
             <button
               type="button"
-              onClick={logout}
+              onClick={() => void logout()}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white text-stone-900 hover:bg-stone-100 rounded-md transition-colors cursor-pointer whitespace-nowrap"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -163,17 +152,12 @@ export function AdminBar() {
         </div>
       </div>
 
-      <AdminCredentialsModal
-        open={credentialsOpen}
-        onClose={() => setCredentialsOpen(false)}
-      />
-
       <ConfirmModal
         open={confirmReset}
         title="Reset Site to Defaults?"
-        message="This will erase all custom text edits, uploaded images, attached PDFs, and theme overrides, restoring the original PJSSM defaults."
+        message="This will erase all custom text edits, uploaded images, attached PDFs, and theme overrides from Supabase, restoring the original PJSSM defaults."
         confirmLabel="Reset Everything"
-        onConfirm={resetToDefaults}
+        onConfirm={() => void resetToDefaults()}
         onCancel={() => setConfirmReset(false)}
       />
     </>

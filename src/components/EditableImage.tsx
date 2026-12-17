@@ -7,6 +7,7 @@ import { MediaAsset } from '../types/site';
 interface EditableImageProps {
   asset: MediaAsset;
   defaultAsset?: MediaAsset;
+  uploadFolder?: string;
   onUpdate: (nextAsset: MediaAsset) => void;
   className?: string;
   containerClassName?: string;
@@ -19,6 +20,7 @@ interface EditableImageProps {
 export function EditableImage({
   asset,
   defaultAsset,
+  uploadFolder = 'images',
   onUpdate,
   className = 'w-full h-full',
   containerClassName = '',
@@ -30,6 +32,7 @@ export function EditableImage({
   const { isEditingActive, uploadImageAsset, restoreDefaultImage, addToast } = useSite();
   const resolvedUrl = useMediaUrl(asset);
   const [imgError, setImgError] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [editingMeta, setEditingMeta] = useState(false);
   const [altDraft, setAltDraft] = useState(asset.alt);
   const [captionDraft, setCaptionDraft] = useState(asset.caption ?? '');
@@ -38,18 +41,17 @@ export function EditableImage({
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      addToast('Please select a valid image file.', 'error');
-      return;
-    }
+    setUploading(true);
     try {
-      const next = await uploadImageAsset(file, asset);
+      const next = await uploadImageAsset(file, asset, uploadFolder);
       setImgError(false);
       onUpdate(next);
-      addToast('Image uploaded and saved locally.', 'success');
-    } catch {
-      addToast('Failed to store uploaded image.', 'error');
+      addToast('Image uploaded to pjssm-media and saved.', 'success');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to upload image.';
+      addToast(message, 'error');
     } finally {
+      setUploading(false);
       e.target.value = '';
     }
   };
@@ -107,7 +109,9 @@ export function EditableImage({
 
         {isEditingActive && (
           <div
-            className="absolute inset-0 bg-stone-950/55 opacity-0 hover:opacity-100 focus-within:opacity-100 transition-opacity flex flex-col items-center justify-center gap-2 p-3 z-10"
+            className={`absolute inset-0 bg-stone-950/55 transition-opacity flex flex-col items-center justify-center gap-2 p-3 z-10 ${
+              uploading ? 'opacity-100' : 'opacity-0 hover:opacity-100 focus-within:opacity-100'
+            }`}
             onClick={(e) => e.stopPropagation()}
           >
             <input
@@ -120,17 +124,18 @@ export function EditableImage({
             <div className="flex flex-wrap items-center justify-center gap-1.5">
               <button
                 type="button"
+                disabled={uploading}
                 onClick={(e) => {
                   e.stopPropagation();
                   fileInputRef.current?.click();
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-amber-600 hover:bg-amber-700 rounded-md shadow-sm cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-60 rounded-md shadow-sm cursor-pointer whitespace-nowrap"
               >
                 <Upload className="w-3.5 h-3.5" />
-                {compactControls ? 'Upload' : 'Replace Photo'}
+                {uploading ? 'Uploading...' : compactControls ? 'Upload' : 'Replace Photo'}
               </button>
 
-              {!compactControls && (
+              {!compactControls && !uploading && (
                 <>
                   <button
                     type="button"
@@ -156,7 +161,7 @@ export function EditableImage({
                 </>
               )}
 
-              {defaultAsset && asset.source === 'idb' && (
+              {defaultAsset && asset.source === 'supabase' && !uploading && (
                 <button
                   type="button"
                   onClick={handleRestore}

@@ -89,6 +89,7 @@ export function EventsAndGallerySection({ onPreviewFile }: EventsAndGallerySecti
                         <EditableImage
                           asset={eventItem.image}
                           defaultAsset={defaultEvent?.image}
+                          uploadFolder="events"
                           onUpdate={(nextImg) =>
                             updateConfig((prev) => ({
                               ...prev,
@@ -205,6 +206,7 @@ export function EventsAndGallerySection({ onPreviewFile }: EventsAndGallerySecti
                         attachments={eventItem.attachments}
                         onPreview={onPreviewFile}
                         allowInlineUpload
+                        uploadFolder="events"
                         onAddFiles={(added) =>
                           updateConfig((prev) => ({
                             ...prev,
@@ -305,6 +307,7 @@ export function EventsAndGallerySection({ onPreviewFile }: EventsAndGallerySecti
                       <EditableImage
                         asset={photo.image}
                         defaultAsset={defaultPhoto?.image}
+                        uploadFolder="gallery"
                         onUpdate={(nextImg) =>
                           updateConfig((prev) => ({
                             ...prev,

@@ -20,7 +20,7 @@ import {
   NoticeItem,
   SectionVisibility,
 } from '../types/site';
-import { deleteMediaBlob, generateMediaKey } from '../utils/mediaStore';
+import { deleteFromPjssmMedia, generateRecordId } from '../utils/storageHelper';
 import { DrawerAttachmentEditor } from './FileAttachments';
 import { ConfirmModal } from './Modals';
 
@@ -39,28 +39,35 @@ function DrawerImagePicker({
   label,
   asset,
   defaultAsset,
+  uploadFolder = 'images',
   onChange,
 }: {
   label: string;
   asset: MediaAsset;
   defaultAsset?: MediaAsset;
+  uploadFolder?: string;
   onChange: (next: MediaAsset) => void;
 }) {
   const { uploadImageAsset, restoreDefaultImage, addToast } = useSite();
   const previewUrl = useMediaUrl(asset);
+  const [uploading, setUploading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      addToast('Please select a valid image file.', 'error');
-      return;
+    setUploading(true);
+    try {
+      const next = await uploadImageAsset(file, asset, uploadFolder);
+      onChange(next);
+      addToast(`${label} uploaded to pjssm-media.`, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : `Failed to upload ${label}.`;
+      addToast(msg, 'error');
+    } finally {
+      setUploading(false);
+      e.target.value = '';
     }
-    const next = await uploadImageAsset(file, asset);
-    onChange(next);
-    addToast(`${label} updated.`, 'success');
-    e.target.value = '';
   };
 
   return (
@@ -86,13 +93,14 @@ function DrawerImagePicker({
           />
           <button
             type="button"
+            disabled={uploading}
             onClick={() => inputRef.current?.click()}
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-white bg-amber-600 hover:bg-amber-700 rounded cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-60 rounded cursor-pointer"
           >
             <Upload className="w-3 h-3" />
-            Upload
+            {uploading ? 'Uploading...' : 'Upload'}
           </button>
-          {defaultAsset && asset.source === 'idb' && (
+          {defaultAsset && asset.source === 'supabase' && !uploading && (
             <button
               type="button"
               onClick={async () => {
@@ -165,7 +173,7 @@ export function AdminCustomizerDrawer() {
   const handleAddWing = () => {
     const nextNum = String(config.academics.wings.length + 1).padStart(2, '0');
     const newWing: AcademicWing = {
-      id: generateMediaKey('wing'),
+      id: generateRecordId('wing'),
       indexLabel: `${nextNum}.`,
       title: 'New Academic Program',
       classesRange: 'Classes 1 – 10',
@@ -183,7 +191,7 @@ export function AdminCustomizerDrawer() {
 
   const handleAddEvent = () => {
     const newEvent: EventProgram = {
-      id: generateMediaKey('event'),
+      id: generateRecordId('event'),
       title: 'New School Program',
       dateLabel: 'Academic Session 2026',
       category: 'Campus Life',
@@ -206,7 +214,7 @@ export function AdminCustomizerDrawer() {
 
   const handleAddGalleryPhoto = () => {
     const newPhoto: GalleryPhoto = {
-      id: generateMediaKey('gal'),
+      id: generateRecordId('gal'),
       title: 'New Campus Photograph',
       dateLabel: 'PJSSM Noamundi',
       image: { ...DEFAULT_SITE_CONFIG.about.campusImage, alt: 'PJSSM Gallery Photo' },
@@ -230,7 +238,7 @@ export function AdminCustomizerDrawer() {
       year: 'numeric',
     });
     const newNotice: NoticeItem = {
-      id: generateMediaKey('notice'),
+      id: generateRecordId('notice'),
       title: 'New School Circular',
       category: 'Circulars',
       date: today,
@@ -455,6 +463,7 @@ export function AdminCustomizerDrawer() {
               <div className="space-y-4">
                 <DrawerImagePicker
                   label="School Logo / Crest"
+                  uploadFolder="identity"
                   asset={config.identity.logo}
                   defaultAsset={DEFAULT_SITE_CONFIG.identity.logo}
                   onChange={(nextLogo) =>
@@ -467,6 +476,7 @@ export function AdminCustomizerDrawer() {
 
                 <DrawerImagePicker
                   label="Hero Featured Photo (School Life)"
+                  uploadFolder="hero"
                   asset={config.hero.featuredImage}
                   defaultAsset={DEFAULT_SITE_CONFIG.hero.featuredImage}
                   onChange={(nextImg) =>
@@ -479,6 +489,7 @@ export function AdminCustomizerDrawer() {
 
                 <DrawerImagePicker
                   label="About Us Campus Photo"
+                  uploadFolder="about"
                   asset={config.about.campusImage}
                   defaultAsset={DEFAULT_SITE_CONFIG.about.campusImage}
                   onChange={(nextImg) =>
@@ -784,6 +795,7 @@ export function AdminCustomizerDrawer() {
 
                   <DrawerImagePicker
                     label="Magazine Cover Image"
+                    uploadFolder="magazine"
                     asset={config.magazine.coverImage}
                     defaultAsset={DEFAULT_SITE_CONFIG.magazine.coverImage}
                     onChange={(nextImg) =>
@@ -851,6 +863,7 @@ export function AdminCustomizerDrawer() {
                   </label>
 
                   <DrawerAttachmentEditor
+                    uploadFolder="magazine"
                     attachments={config.magazine.attachments}
                     onAddFiles={(added) =>
                       updateConfig((p) => ({
@@ -947,11 +960,14 @@ export function AdminCustomizerDrawer() {
                                   message:
                                     'This will permanently remove this event and its attached documents.',
                                   onConfirm: async () => {
-                                    if (eventItem.image.source === 'idb') {
-                                      await deleteMediaBlob(eventItem.image.value).catch(() => {});
+                                    if (
+                                      eventItem.image.source === 'supabase' &&
+                                      eventItem.image.storagePath
+                                    ) {
+                                      await deleteFromPjssmMedia(eventItem.image.storagePath);
                                     }
                                     for (const att of eventItem.attachments) {
-                                      await deleteMediaBlob(att.blobKey).catch(() => {});
+                                      await deleteFromPjssmMedia(att.storagePath);
                                     }
                                     updateConfig(
                                       (p) => ({
@@ -977,6 +993,7 @@ export function AdminCustomizerDrawer() {
 
                         <DrawerImagePicker
                           label="Event Photo"
+                          uploadFolder="events"
                           asset={eventItem.image}
                           defaultAsset={defaultEvent?.image}
                           onChange={(nextImg) =>
@@ -1094,6 +1111,7 @@ export function AdminCustomizerDrawer() {
                         />
 
                         <DrawerAttachmentEditor
+                          uploadFolder="events"
                           attachments={eventItem.attachments}
                           onAddFiles={(added) =>
                             updateConfig((p) => ({
@@ -1199,8 +1217,11 @@ export function AdminCustomizerDrawer() {
                                   title: `Delete "${photo.title}"?`,
                                   message: 'Remove this photo from the School Gallery?',
                                   onConfirm: async () => {
-                                    if (photo.image.source === 'idb') {
-                                      await deleteMediaBlob(photo.image.value).catch(() => {});
+                                    if (
+                                      photo.image.source === 'supabase' &&
+                                      photo.image.storagePath
+                                    ) {
+                                      await deleteFromPjssmMedia(photo.image.storagePath);
                                     }
                                     updateConfig(
                                       (p) => ({
@@ -1226,6 +1247,7 @@ export function AdminCustomizerDrawer() {
 
                         <DrawerImagePicker
                           label="Gallery Image"
+                          uploadFolder="gallery"
                           asset={photo.image}
                           defaultAsset={defaultPhoto?.image}
                           onChange={(nextImg) =>
@@ -1351,7 +1373,7 @@ export function AdminCustomizerDrawer() {
                                 'This will delete this notice and all its attached PDFs/files.',
                               onConfirm: async () => {
                                 for (const att of notice.attachments) {
-                                  await deleteMediaBlob(att.blobKey).catch(() => {});
+                                  await deleteFromPjssmMedia(att.storagePath);
                                 }
                                 updateConfig(
                                   (p) => ({
@@ -1475,6 +1497,7 @@ export function AdminCustomizerDrawer() {
                     />
 
                     <DrawerAttachmentEditor
+                      uploadFolder="notices"
                       attachments={notice.attachments}
                       onAddFiles={(added) =>
                         updateConfig((p) => ({

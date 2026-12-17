@@ -18,6 +18,7 @@ export function AboutAndAcademicsSection() {
                   <EditableImage
                     asset={config.about.campusImage}
                     defaultAsset={DEFAULT_SITE_CONFIG.about.campusImage}
+                    uploadFolder="about"
                     showCaption
                     onUpdate={(nextImg) =>
                       updateConfig((prev) => ({

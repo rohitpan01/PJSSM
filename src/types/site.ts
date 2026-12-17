@@ -3,10 +3,12 @@ export type UserRole = 'visitor' | 'parent' | 'student' | 'admin';
 export type NoticeCategory = 'Circulars' | 'Exams' | 'Admissions' | 'Holidays';
 
 export interface MediaAsset {
-  /** 'default' points to a bundled static image path or null (for default SVG crest); 'idb' points to a blob stored in IndexedDB */
-  source: 'default' | 'idb';
-  /** Bundled asset URL when source === 'default', or IndexedDB key when source === 'idb' */
+  /** 'default' points to a bundled static image path or empty string for SVG crest; 'supabase' points to a public URL in pjssm-media */
+  source: 'default' | 'supabase';
+  /** Bundled asset URL when source === 'default', or public URL when source === 'supabase' */
   value: string;
+  /** Storage path in pjssm-media bucket for clean deletion on replace/delete */
+  storagePath?: string;
   alt: string;
   caption?: string;
   fit: 'cover' | 'contain';
@@ -17,8 +19,10 @@ export interface AttachmentFile {
   name: string;
   mimeType: string;
   size: number;
-  /** IndexedDB blob key */
-  blobKey: string;
+  /** Public download/preview URL in Supabase Storage */
+  url: string;
+  /** Storage path in pjssm-media bucket */
+  storagePath?: string;
   uploadedAt: string;
 }
 
@@ -76,6 +80,7 @@ export interface GalleryPhoto {
 }
 
 export interface MagazineIssue {
+  id?: string;
   kicker: string;
   title: string;
   issueLabel: string;

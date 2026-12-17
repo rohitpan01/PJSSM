@@ -218,6 +218,7 @@ export function NoticesSection({ onPreviewFile }: NoticesSectionProps) {
                   attachments={notice.attachments}
                   onPreview={onPreviewFile}
                   allowInlineUpload
+                  uploadFolder="notices"
                   onAddFiles={(added) =>
                     updateConfig((prev) => ({
                       ...prev,

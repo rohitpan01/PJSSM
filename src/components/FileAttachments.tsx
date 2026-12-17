@@ -1,8 +1,8 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { Download, Eye, FileText, Paperclip, Trash2, Upload } from 'lucide-react';
 import { useSite } from '../context/SiteContext';
 import { AttachmentFile } from '../types/site';
-import { formatFileSize, getFileTypeLabel } from '../utils/mediaStore';
+import { formatFileSize, getFileTypeLabel } from '../utils/storageHelper';
 
 interface FileAttachmentsProps {
   attachments: AttachmentFile[];
@@ -10,6 +10,7 @@ interface FileAttachmentsProps {
   onAddFiles?: (added: AttachmentFile[]) => void;
   onDeleteFile?: (file: AttachmentFile) => void;
   allowInlineUpload?: boolean;
+  uploadFolder?: string;
   compact?: boolean;
 }
 
@@ -34,10 +35,12 @@ export function FileAttachments({
   onAddFiles,
   onDeleteFile,
   allowInlineUpload = false,
+  uploadFolder = 'documents',
   compact = false,
 }: FileAttachmentsProps) {
   const { isEditingActive, uploadAttachments, removeAttachment, downloadAttachment, addToast } =
     useSite();
+  const [uploading, setUploading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const canModify = isEditingActive && allowInlineUpload;
@@ -45,8 +48,9 @@ export function FileAttachments({
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0 || !onAddFiles) return;
+    setUploading(true);
     try {
-      const created = await uploadAttachments(files);
+      const created = await uploadAttachments(files, uploadFolder);
       onAddFiles(created);
       addToast(
         created.length === 1
@@ -54,9 +58,11 @@ export function FileAttachments({
           : `Attached ${created.length} files.`,
         'success'
       );
-    } catch {
-      addToast('Failed to attach file(s).', 'error');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to upload file(s).';
+      addToast(msg, 'error');
     } finally {
+      setUploading(false);
       e.target.value = '';
     }
   };
@@ -153,14 +159,15 @@ export function FileAttachments({
           />
           <button
             type="button"
+            disabled={uploading}
             onClick={(e) => {
               e.stopPropagation();
               inputRef.current?.click();
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-amber-900 bg-amber-50 hover:bg-amber-100 disabled:opacity-60 border border-amber-300 rounded-md transition-colors cursor-pointer whitespace-nowrap"
           >
             <Paperclip className="w-3.5 h-3.5" />
-            Attach PDF / Document
+            {uploading ? 'Uploading...' : 'Attach PDF / Document (max 15 MB)'}
           </button>
         </div>
       )}
@@ -170,28 +177,34 @@ export function FileAttachments({
 
 interface DrawerAttachmentEditorProps {
   attachments: AttachmentFile[];
+  uploadFolder?: string;
   onAddFiles: (added: AttachmentFile[]) => void;
   onDeleteFile: (file: AttachmentFile) => void;
 }
 
 export function DrawerAttachmentEditor({
   attachments,
+  uploadFolder = 'documents',
   onAddFiles,
   onDeleteFile,
 }: DrawerAttachmentEditorProps) {
   const { uploadAttachments, removeAttachment, addToast } = useSite();
+  const [uploading, setUploading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
+    setUploading(true);
     try {
-      const created = await uploadAttachments(files);
+      const created = await uploadAttachments(files, uploadFolder);
       onAddFiles(created);
       addToast(`Attached ${created.length} file(s).`, 'success');
-    } catch {
-      addToast('Failed to store attachment.', 'error');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to upload attachment.';
+      addToast(msg, 'error');
     } finally {
+      setUploading(false);
       e.target.value = '';
     }
   };
@@ -210,11 +223,12 @@ export function DrawerAttachmentEditor({
         />
         <button
           type="button"
+          disabled={uploading}
           onClick={() => inputRef.current?.click()}
-          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded cursor-pointer"
+          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-amber-900 bg-amber-50 hover:bg-amber-100 disabled:opacity-60 border border-amber-300 rounded cursor-pointer"
         >
           <Upload className="w-3.5 h-3.5" />
-          Add Files
+          {uploading ? 'Uploading...' : 'Add Files'}
         </button>
       </div>
       {attachments.length > 0 && (

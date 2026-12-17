@@ -127,6 +127,7 @@ export function HeroSection() {
                 <EditableImage
                   asset={config.hero.featuredImage}
                   defaultAsset={DEFAULT_SITE_CONFIG.hero.featuredImage}
+                  uploadFolder="hero"
                   onUpdate={(nextImg) =>
                     updateConfig((prev) => ({
                       ...prev,
